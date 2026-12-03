@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="tr" class="scroll-smooth">
 <head>
-<script>if(/^\/(urun\/|urunler|kategori\/|seri\/)/.test(location.pathname))document.documentElement.classList.add('page-mode');
+<script>if(/^\/(urun\/|urunler|kategori\/|seri\/)/.test(location.pathname)||/[?&]odeme=tamam/.test(location.search))document.documentElement.classList.add('page-mode');
 /* Gamika Girl / Gamika Boy: adres /gamika-boy ise koyu tema; ürün sayfalarında son seçilen taraf hatırlanır.
    Hiç seçim yapmamış (ilk kez ürün sayfasından gelen) ziyaretçide tema ürüne göre: sadece Girl ürünleri pembe, diğerleri koyu (data-gm) */
 (function(){var p=location.pathname,m=null;if(/^\/gamika-boy\/?$/.test(p))m='boy';else if(/^\/gamika-girl\/?$/.test(p))m='girl';else{try{m=localStorage.getItem('gmode')}catch(e){}if(!m)m=document.documentElement.getAttribute('data-gm');}m=m==='boy'?'boy':'girl';try{localStorage.setItem('gmode',m)}catch(e){}window.GMODE=m;if(m==='boy')document.documentElement.classList.add('boy-mode');})();</script>
@@ -949,7 +949,7 @@ async function loadProducts(){
         if(mine.length){ p.revs = mine; p.reviews = mine.length; p.rating = mine.reduce((a, r) => a + Number(r.rating), 0) / mine.length; }
       });
     }catch(_){}
-    renderProducts();
+    renderProducts(); renderCart();
     productsReady = true; routeFromPath();
   }catch(err){
     console.warn('Ürünler yüklenemedi, yerel liste kullanılıyor:', err);
@@ -1016,6 +1016,75 @@ function showList(f, sr){
   const url = 'https://gamikatr.com' + (si ? '/seri/' + sr : listUrl(f));
   applySeo(title + ' | Gamika', si ? si.d : c ? c.d : SEO_DEFAULT.desc, url, SEO_DEFAULT.img);
   const ld = $('product-ld'); if(ld) ld.remove();
+  pageShow(v);
+}
+/* ====== SİPARİŞ TAMAMLANDI (PayTR ödemesinden sonra) ====== */
+function addBizDays(d, n){ d = new Date(d); while(n > 0){ d.setDate(d.getDate() + 1); if(d.getDay() !== 0 && d.getDay() !== 6) n--; } return d; }
+function showOrderDone(){
+  const v = $('product-view'), box = $('pv-body');
+  const q = new URLSearchParams(location.search), no = /^GMK-\d+$/.test(q.get('siparis') || '') ? q.get('siparis') : '';
+  let o = null; try{ o = JSON.parse(sessionStorage.getItem('gamika_done') || 'null'); }catch(_){}
+  if(o && no && o.order_no !== no) o = null;
+  const ship = addBizDays(new Date(), 2).toLocaleDateString('tr-TR', { day:'numeric', month:'long', weekday:'long' });
+  const items = (o && Array.isArray(o.items)) ? o.items : [];
+  const step = (ic, t, on) => `<div class="od-step ${on ? 'on' : ''}"><span><i class="fa-solid ${ic}"></i></span><p>${t}</p></div>`;
+  box.innerHTML = `
+  <style>
+    .od-wrap{max-width:680px;margin:0 auto}
+    .od-card{border-radius:24px;padding:22px;margin-top:16px}
+    .od-ok{width:72px;height:72px;border-radius:50%;margin:0 auto 14px;display:flex;align-items:center;justify-content:center;font-size:32px;color:#fff;background:linear-gradient(135deg,#E8559C,#B455D6);box-shadow:0 10px 30px rgba(180,85,214,.35)}
+    .od-no{display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border-radius:12px;font-weight:700;letter-spacing:.03em}
+    .od-steps{display:flex;justify-content:space-between;position:relative;margin-top:6px}
+    .od-steps:before{content:"";position:absolute;left:12%;right:12%;top:19px;height:2px;background:currentColor;opacity:.15}
+    .od-step{flex:1;text-align:center;position:relative;opacity:.45;font-size:12px}
+    .od-step span{width:38px;height:38px;border-radius:50%;display:flex;align-items:center;justify-content:center;margin:0 auto 6px;background:rgba(127,127,127,.15)}
+    .od-step.on{opacity:1}.od-step.on span{background:linear-gradient(135deg,#E8559C,#B455D6);color:#fff}
+    .od-item{display:flex;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid rgba(127,127,127,.15)}
+    .od-item:last-child{border-bottom:0}
+    .od-img{width:56px;height:56px;border-radius:12px;overflow:hidden;flex-shrink:0;display:flex;align-items:center;justify-content:center}
+    .od-img img{width:100%;height:100%;object-fit:cover}
+    .od-row{display:flex;justify-content:space-between;font-size:14px;padding:3px 0}
+  </style>
+  <div class="od-wrap">
+    <div class="text-center">
+      <div class="od-ok"><i class="fa-solid fa-check"></i></div>
+      <h1 class="font-serif" style="font-size:30px;font-weight:700;margin:0 0 6px">Siparişin alındı!</h1>
+      <p class="text-sm text-mauve">${o && o.name ? 'Teşekkürler ' + esc(String(o.name).split(' ')[0]) + ', ödemen' : 'Teşekkürler, ödemen'} onaylandı. Onay e-postasını gönderdik.</p>
+      ${no ? `<p class="mt-4"><span class="od-no glass">Sipariş no: ${esc(no)} <button onclick="navigator.clipboard&&navigator.clipboard.writeText('${esc(no)}').then(()=>toast('Kopyalandı'))" class="text-berry" aria-label="Kopyala"><i class="fa-regular fa-copy"></i></button></span></p>` : ''}
+    </div>
+
+    <div class="glass od-card">
+      <p class="font-semibold text-sm mb-3"><i class="fa-solid fa-truck-fast text-berry"></i> En geç <b>${esc(ship)}</b> kargoda</p>
+      <div class="od-steps">${step('fa-check', 'Sipariş alındı', true)}${step('fa-box', 'Hazırlanıyor', false)}${step('fa-truck', 'Kargoda', false)}${step('fa-house', 'Teslim', false)}</div>
+      <p class="text-xs text-mauve mt-3 text-center">Her adımda sana e-posta ile haber vereceğiz. Kargo ücretsiz.</p>
+    </div>
+
+    ${items.length ? `<div class="glass od-card">
+      <p class="font-semibold text-sm mb-1">Sipariş özeti</p>
+      ${items.map(it => `<div class="od-item"><div class="od-img imgbg">${it.img ? `<img src="${esc(it.img)}" alt="">` : `<i class="fa-solid ${esc(it.icon || 'fa-gift')} text-berry"></i>`}</div>
+        <div class="flex-1 min-w-0"><p class="text-sm font-semibold">${esc(it.name)}</p><p class="text-xs text-mauve">${Number(it.qty)} adet</p></div>
+        <p class="text-sm font-semibold">${TL(Number(it.price) * Number(it.qty))}</p></div>`).join('')}
+      ${o.discount > 0 ? `<div class="od-row text-berry" style="margin-top:8px"><span>İndirim${o.coupon ? ' (' + esc(o.coupon) + ')' : ''}</span><span>−${TL(o.discount)}</span></div>` : ''}
+      <div class="od-row"><span>Kargo</span><span>Ücretsiz</span></div>
+      <div class="od-row font-bold" style="font-size:16px"><span>Toplam</span><span>${TL(Number(o.total))}</span></div>
+    </div>` : ''}
+
+    ${o && o.address ? `<div class="glass od-card"><p class="font-semibold text-sm mb-1"><i class="fa-solid fa-location-dot text-berry"></i> Teslimat adresi</p>
+      <p class="text-sm">${esc(o.name)}<br>${esc(o.address)}<br>${esc(o.city)}</p></div>` : ''}
+
+    <div class="flex flex-col sm:flex-row gap-3 mt-5">
+      ${user ? `<button onclick="afterAuth=null;accountView='orders';renderAccount();openModal('account-modal')" class="flex-1 py-4 rounded-2xl glass font-semibold text-xs tracking-wider">SİPARİŞİMİ TAKİP ET</button>` : ''}
+      <a href="/gamika-${window.GMODE || 'girl'}" class="flex-1 py-4 rounded-2xl bg-ink text-cream font-semibold text-xs tracking-wider text-center hover:bg-berry transition">ALIŞVERİŞE DEVAM ET</a>
+    </div>
+
+    <a href="https://www.instagram.com/gamikatr" target="_blank" rel="noopener" class="glass od-card flex items-center gap-4" style="text-decoration:none">
+      <span class="od-ok" style="width:48px;height:48px;font-size:22px;margin:0"><i class="fa-brands fa-instagram"></i></span>
+      <span class="flex-1"><b class="text-sm">Instagram'da bizi takip et</b><br><span class="text-xs text-mauve">Yeni tasarımlar ve kampanyalar ilk orada · @gamikatr</span></span>
+      <i class="fa-solid fa-chevron-right text-mauve"></i>
+    </a>
+    <p class="text-xs text-mauve text-center mt-6">Sorun mu var? WhatsApp: 0544 284 4781 · gamikatr@hotmail.com</p>
+  </div>`;
+  document.title = 'Siparişin alındı | Gamika';
   pageShow(v);
 }
 function goHome(){ location.href = '/gamika-' + (window.GMODE || 'girl'); }
@@ -1192,7 +1261,7 @@ function addVariant(p, v){
   if(v.stock <= 0){ toast('Bu seçenek tükendi.'); return; }
   const key = 'v' + v.id, ex = cart.find(i => i.id === key);
   if(ex && ex.qty >= v.stock){ toast('Stokta yalnızca ' + v.stock + ' adet var.'); return; }
-  addItem({ id:key, name:p.name + ' – ' + v.o1 + (v.o2 ? ' / ' + v.o2 : ''), price:v.price, icon:p.icon || 'fa-gift' });
+  addItem({ id:key, name:p.name + ' – ' + v.o1 + (v.o2 ? ' / ' + v.o2 : ''), price:v.price, icon:p.icon || 'fa-gift', img:(v.imgs && v.imgs[0]) || p.img || '' });
 }
 /* Benzer ürünler: önce aynı kategori, sonra diğerleri */
 function similarHTML(p){
@@ -1222,6 +1291,7 @@ async function shareProduct(id){
   }catch(_){}
 }
 function routeFromPath(){
+  if(new URLSearchParams(location.search).get('odeme') === 'tamam'){ showOrderDone(); return; }
   const path = location.pathname.replace(/\/+$/, '');
   const m = /^\/urun\/(\d+)/.exec(path), k = /^\/kategori\/([a-z0-9-]+)/.exec(path);
   if(m){ if(productsReady) showProduct(Number(m[1])); }
@@ -1283,7 +1353,7 @@ function addProduct(id){
   if(soldOut(p)){ toast('Bu ürün tükendi.'); return; }
   const ex = cart.find(i=>i.id==='p'+p.id);
   if(p.stock != null && ex && ex.qty >= p.stock){ toast('Stokta yalnızca ' + p.stock + ' adet var.'); return; }
-  addItem({id:'p'+p.id,name:p.name,price:p.price,icon:p.icon||'fa-gift'});
+  addItem({id:'p'+p.id,name:p.name,price:p.price,icon:p.icon||'fa-gift',img:p.img||''});
 }
 function addSet(id){ if(SETS_SOON){ toast('Setler çok yakında!'); return; } const s=SETS.find(x=>x.id===id); if(!s) return; addItem({id:'s'+s.id,name:s.name,price:s.price,icon:'fa-gift'}); }
 function qty(i,d){
@@ -1318,6 +1388,15 @@ function renderCoupon(sub){
   if(coupon){ $('cp-in').value = coupon.code; msg.className = 'text-[11px] mt-1.5 text-emerald-700'; msg.innerHTML = '✓ %' + coupon.pct + ' indirim uygulandı · <a href="#" onclick="removeCoupon();return false;" class="underline">Kaldır</a>'; }
   else if(!/geçerli değil|kontrol edilemedi/.test(msg.innerText)) msg.innerText = '';
 }
+/* Sepetteki ürünün fotoğrafı: seçeneğin kendi fotoğrafı, yoksa ürün fotoğrafı (eski sepetler için listeden bulunur) */
+function cartImg(it){
+  if(it.img) return it.img;
+  const id = String(it.id);
+  if(/^p\d+$/.test(id)){ const p = PRODUCTS.find(x => x.id === Number(id.slice(1))); return (p && p.img) || ''; }
+  if(/^v\d+$/.test(id)){ const vid = Number(id.slice(1));
+    for(const p of PRODUCTS){ const v = (p.vars || []).find(x => x.id === vid); if(v) return (v.imgs && v.imgs[0]) || p.img || ''; } }
+  return '';
+}
 function renderCart(){
   try{ localStorage.setItem(CART_KEY, JSON.stringify(cart)); }catch(_){}
   const count = cart.reduce((s,i)=>s+i.qty,0);
@@ -1330,14 +1409,14 @@ function renderCart(){
     ? `<div class="text-center py-20 text-mauve"><i class="fa-solid fa-bag-shopping text-5xl mb-4 text-rose"></i><p class="font-serif text-xl text-ink font-semibold">Sepetin boş</p><p class="text-xs mt-1">Bir set seç ya da kendi setini yarat.</p></div>`
     : cart.map((it,i)=>`
       <div class="flex items-center gap-4 p-3 bg-white rounded-2xl shadow-sm border border-rose/50">
-        <div class="w-16 h-16 shrink-0 rounded-xl imgbg flex items-center justify-center text-berry text-2xl"><i class="fa-solid ${it.icon}"></i></div>
+        <div class="w-16 h-16 shrink-0 rounded-xl imgbg flex items-center justify-center text-berry text-2xl overflow-hidden">${cartImg(it) ? `<img src="${esc(cartImg(it))}" alt="" class="w-full h-full object-cover">` : `<i class="fa-solid ${esc(it.icon || 'fa-gift')}"></i>`}</div>
         <div class="flex-1 min-w-0"><h4 class="font-serif font-bold text-sm">${esc(it.name)}</h4><p class="text-xs font-semibold mt-0.5">${TL(it.price)}</p>
           <div class="flex items-center gap-2 mt-2"><button onclick="qty(${i},-1)" class="w-6 h-6 rounded-md bg-petal font-bold text-xs" aria-label="Azalt">-</button><span class="text-xs font-medium">${it.qty}</span><button onclick="qty(${i},1)" class="w-6 h-6 rounded-md bg-petal font-bold text-xs" aria-label="Arttır">+</button></div></div>
         <button onclick="qty(${i},-999)" class="text-mauve hover:text-berry p-2" aria-label="Sepetten çıkar"><i class="fa-solid fa-trash-can text-xs"></i></button>
       </div>`).join('');
 }
 /* Sipariş formu: ödeme (PayTR) bağlanana kadar herkese kapalı. Test için adresin sonuna ?test=1 ekle. */
-const ORDERS_OPEN = new URLSearchParams(location.search).has('test');
+const ORDERS_OPEN = (() => { try{ if(new URLSearchParams(location.search).has('test')) sessionStorage.setItem('gamika_test', '1'); return sessionStorage.getItem('gamika_test') === '1'; }catch(_){ return new URLSearchParams(location.search).has('test'); } })();
 function checkout(){
   if(!cart.length){ toast('Sepetin boş.'); return; }
   toggleCart();
@@ -1419,7 +1498,7 @@ async function submitOrder(e){
     });
     const pd = await pr.json().catch(() => null);
     if(!pr.ok || !pd || !pd.iframe_url) throw new Error((pd && pd.error) || 'Ödeme ekranı açılamadı');
-    try{ sessionStorage.setItem('gamika_pending', JSON.stringify({ order_no:data.order_no, total:Number(data.total), items:cart.map(i=>({...i})) })); }catch(_){}
+    try{ sessionStorage.setItem('gamika_pending', JSON.stringify({ order_no:data.order_no, total:Number(data.total), discount:Number(data.discount || 0), coupon: coupon ? coupon.code : null, name:d.get('ad'), city:cityValue(d), address:d.get('adres'), items:cart.map(i=>({...i, img:cartImg(i)})) })); }catch(_){}
     closeModal('checkout-modal');
     openPay(pd.iframe_url, Number(data.total));
   }catch(ex){
