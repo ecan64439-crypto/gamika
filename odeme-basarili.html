@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="tr"><head><meta charset="utf-8"><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta name="apple-mobile-web-app-title" content="Gamika"><meta name="application-name" content="Gamika"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ödeme Başarılı | Gamika</title>
+<meta name="robots" content="noindex, nofollow">
+<script>if(window.top!==window.self){try{window.top.location.href=location.href;}catch(e){}}</script>
+<style>
+:root{--bg:#fdf7fc;--tx:#2a2233;--mu:#6e6580;--ac:#b455d6;--pk:#e8559c;--bd:#eadff0;--card:#fff}
+@media(prefers-color-scheme:dark){:root{--bg:#140f1b;--tx:#ece7f3;--mu:#a79fb8;--ac:#d29cf0;--pk:#f472b6;--bd:#2c2438;--card:#1c1626}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.7 system-ui,Segoe UI,Arial,sans-serif}
+header{padding:16px;border-bottom:1px solid var(--bd);background:var(--card)}
+header a{font-weight:800;font-size:20px;text-decoration:none;background:linear-gradient(135deg,var(--pk),var(--ac));-webkit-background-clip:text;background-clip:text;color:transparent}
+main{max-width:820px;margin:0 auto;padding:24px 16px 48px}
+h1{font-size:26px;margin:.2em 0}h2{font-size:18px;margin:1.6em 0 .4em;color:var(--ac)}
+p,li{color:var(--tx)}.mu{color:var(--mu);font-size:14px}
+table{width:100%;border-collapse:collapse;margin:10px 0}td,th{border:1px solid var(--bd);padding:8px 10px;text-align:left;vertical-align:top;font-size:15px}th{width:34%;background:var(--card)}
+a{color:var(--ac)}
+footer{max-width:820px;margin:0 auto;padding:0 16px 40px;color:var(--mu);font-size:14px}footer a{margin-right:12px}
+.box{border:1px solid var(--bd);background:var(--card);border-radius:12px;padding:12px 16px;margin:12px 0}
+
+.btn{display:inline-block;margin-top:14px;padding:12px 22px;border-radius:12px;background:var(--ac);color:#fff;text-decoration:none;font-weight:700}
+.big{font-size:48px;margin:8px 0 0}</style>
+</head><body>
+<header><a href="/">GAMİKA</a></header>
+<main style="text-align:center"><p class="big">✅</p><h1>Ödemen alındı, teşekkür ederiz!</h1>
+<p>Sipariş numaran: <b id="no">-</b></p>
+<p>Sipariş onayını e-posta adresine gönderdik. Siparişin en geç <b>2 iş günü</b> içinde kargoya verilir; kargoya verdiğimizde sana tekrar haber vereceğiz.</p>
+<p class="mu">E-posta birkaç dakika içinde gelmezse gereksiz (spam) klasörüne de bak. Soruların için WhatsApp: 0544 284 4781 · gamikatr@hotmail.com</p>
+<a class="btn" href="/">Alışverişe devam et</a></main>
+<script>var no=new URLSearchParams(location.search).get('siparis')||'';var el=document.getElementById('no');if(el&&/^GMK-[0-9]+$/.test(no))el.textContent=no;try{var p=sessionStorage.getItem('gamika_pending');if(p){localStorage.setItem('gamika_paid',p);sessionStorage.removeItem('gamika_pending');}localStorage.removeItem('gamika_cart');localStorage.removeItem('gamika_coupon');}catch(e){}</script>
+</body></html>

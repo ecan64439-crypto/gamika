@@ -578,8 +578,20 @@
       <label class="flex items-start gap-2 text-xs leading-snug"><input type="checkbox" name="sozlesme" required class="mt-0.5 accent-berry"><span><a href="/on-bilgilendirme.html" target="_blank" rel="noopener" class="underline">Ön Bilgilendirme Formu</a>'nu ve <a href="/mesafeli-satis.html" target="_blank" rel="noopener" class="underline">Mesafeli Satış Sözleşmesi</a>'ni okudum, onaylıyorum.</span></label>
       <div id="co-captcha"></div>
       <p id="co-error" class="hidden text-xs text-red-600"></p>
-      <button id="co-btn" class="w-full py-4 bg-ink text-cream rounded-2xl font-semibold text-xs tracking-wider hover:bg-berry transition disabled:opacity-60">SİPARİŞİ TAMAMLA</button>
+      <button id="co-btn" class="w-full py-4 bg-ink text-cream rounded-2xl font-semibold text-xs tracking-wider hover:bg-berry transition disabled:opacity-60">ÖDEMEYE GEÇ</button>
     </form>
+  </div>
+</div>
+
+<!-- ÖDEME (PayTR) -->
+<div id="pay-modal" class="fixed inset-0 z-50 hidden bg-ink/70 backdrop-blur-md items-start sm:items-center justify-center px-2 sm:px-4 py-4 overflow-y-auto">
+  <div class="bg-white w-full max-w-xl rounded-3xl p-3 sm:p-5 shadow-2xl relative">
+    <div class="flex items-center justify-between mb-2 px-2">
+      <p class="text-sm font-semibold"><i class="fa-solid fa-lock text-berry"></i> Güvenli Ödeme <span id="pay-sum" class="font-normal text-mauve"></span></p>
+      <button onclick="closePay()" class="text-xl hover:text-berry" aria-label="Kapat"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <iframe id="pay-frame" title="PayTR güvenli ödeme" src="about:blank" allow="payment" frameborder="0" scrolling="no" style="width:100%;min-height:600px;border:0"></iframe>
+    <p class="text-[11px] text-mauve text-center mt-1">Kart bilgilerin Gamika'ya gelmez; ödeme PayTR altyapısıyla alınır.</p>
   </div>
 </div>
 
@@ -1399,16 +1411,36 @@ async function submitOrder(e){
     clearTimeout(timer);
     const data = await res.json().catch(() => null);
     if(!res.ok) throw new Error((data && (data.error || data.message)) || ('HTTP ' + res.status));
-    if(window.gmkTrack) gmkTrack('purchase', { value:Number(data.total), order_no:data.order_no, items:cart.map(i=>({...i})) });
-    cart = []; renderCart(); f.reset(); closeModal('checkout-modal');
-    info('Siparişin alındı 🎉','Sipariş numaran: ' + data.order_no + ' • Toplam: ' + TL(Number(data.total)) + '. Ödeme adımı için seninle iletişime geçeceğiz.');
+    /* Sipariş ödeme gelene kadar taslak: stoktan düşülmez, panelde görünmez. Şimdi PayTR ödeme ekranını aç. */
+    btn.innerText = 'Ödeme ekranı açılıyor...';
+    const pr = await fetch(SUPABASE_URL + '/functions/v1/paytr-token', {
+      method:'POST', headers:{ apikey:SUPABASE_KEY, 'Content-Type':'application/json' },
+      body: JSON.stringify({ order_no:data.order_no, email:d.get('eposta') })
+    });
+    const pd = await pr.json().catch(() => null);
+    if(!pr.ok || !pd || !pd.iframe_url) throw new Error((pd && pd.error) || 'Ödeme ekranı açılamadı');
+    try{ sessionStorage.setItem('gamika_pending', JSON.stringify({ order_no:data.order_no, total:Number(data.total), items:cart.map(i=>({...i})) })); }catch(_){}
+    closeModal('checkout-modal');
+    openPay(pd.iframe_url, Number(data.total));
   }catch(ex){
     err.innerText = ex.name === 'AbortError' ? 'Bağlantı zaman aşımına uğradı, tekrar dene.' : 'Sipariş gönderilemedi: ' + ex.message;
     err.classList.remove('hidden');
   }finally{
-    btn.disabled = false; btn.innerText = 'SİPARİŞİ TAMAMLA';
+    btn.disabled = false; btn.innerText = 'ÖDEMEYE GEÇ';
     renderCheckoutCaptcha();
   }
+}
+function openPay(url, total){
+  $('pay-sum').innerText = '• ' + TL(total);
+  $('pay-frame').src = url;
+  openModal('pay-modal');
+  const fit = () => { if(window.iFrameResize) iFrameResize({ checkOrigin:false }, '#pay-frame'); };
+  if(window.iFrameResize) fit();
+  else { const sc = document.createElement('script'); sc.src = 'https://www.paytr.com/js/iframeResizer.min.js'; sc.onload = fit; document.head.appendChild(sc); }
+}
+function closePay(){
+  if(!confirm('Ödemeyi yarıda bırakmak istiyor musun? Sepetin duruyor, istediğin zaman tekrar deneyebilirsin.')) return;
+  $('pay-frame').src = 'about:blank'; closeModal('pay-modal');
 }
 renderCart();
 
@@ -1989,7 +2021,7 @@ async function signOut(){
 }
 async function loadMyOrders(){
   const box = $('my-orders'); if(!box || !sb) return;
-  const { data, error } = await sb.from('orders').select('order_no,created_at,status,total,review_token').order('created_at', { ascending:false }).limit(10);
+  const { data, error } = await sb.from('orders').select('order_no,created_at,status,total,review_token').neq('status','odeme_bekleniyor').order('created_at', { ascending:false }).limit(10);
   const b2 = $('my-orders'); if(!b2) return;
   if(error){ b2.innerHTML = '<p class="text-red-600">Siparişler yüklenemedi.</p>'; return; }
   b2.innerHTML = data.length ? data.map(o => `
@@ -2132,5 +2164,6 @@ initAuth();
   }
 })();
 </script>
+<script>try{var pp=localStorage.getItem('gamika_paid');if(pp){localStorage.removeItem('gamika_paid');if(window.gmkTrack)gmkTrack('purchase',JSON.parse(pp));}}catch(e){}</script>
 </body>
 </html>

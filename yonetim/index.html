@@ -143,7 +143,7 @@ async function boot(){
 }
 async function load(){
   const [o,p,s,r,u,m]=await Promise.all([
-    sb.from('orders').select('*').order('created_at',{ascending:false}).limit(200),
+    sb.from('orders').select('*').neq('status','odeme_bekleniyor').order('created_at',{ascending:false}).limit(200),
     sb.from('products').select('*').order('id'),
     sb.from('sets').select('*').order('id'),
     sb.from('reviews').select('*').order('created_at',{ascending:false}).limit(500),
