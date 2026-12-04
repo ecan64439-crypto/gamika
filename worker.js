@@ -260,6 +260,16 @@ async function handle(request, env) {
         return env.ASSETS.fetch(request); // yedek: depodaki sabit sitemap.xml
       }
     }
+    // Sepet ve ödeme sayfaları: site (index.html) açılır, içerik tarayıcıda hazırlanır; Google'da görünmez
+    if (path === '/sepet' || path === '/odeme') {
+      const sh = await env.ASSETS.fetch(new Request(url.origin + '/'));
+      const o = new HTMLRewriter()
+        .on('html', { element(el) { el.setAttribute('class', ((el.getAttribute('class') || '') + ' page-mode').trim()); } })
+        .on('head', { element(el) { el.append('<meta name="robots" content="noindex, nofollow">', { html: true }); } })
+        .transform(sh);
+      const hh = new Headers(o.headers); hh.set('Cache-Control', 'no-store'); hh.delete('ETag');
+      return new Response(o.body, { status: 200, headers: hh });
+    }
     // Ana giriş sayfası: Gamika Girl / Gamika Boy seçimi
     if (path === '/') {
       const g = await env.ASSETS.fetch(new Request(url.origin + '/giris'));
