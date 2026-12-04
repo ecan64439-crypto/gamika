@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="tr" class="scroll-smooth">
 <head>
-<script>if(/^\/(urun\/|urunler|kategori\/|seri\/)/.test(location.pathname)||/^\/odeme\/?$/.test(location.pathname)||/[?&]odeme=tamam/.test(location.search))document.documentElement.classList.add('page-mode');
+<script>if(/^\/(urun\/|urunler|kategori\/|seri\/)/.test(location.pathname)||/^\/(odeme|sepet)\/?$/.test(location.pathname)||/[?&]odeme=tamam/.test(location.search))document.documentElement.classList.add('page-mode');
 /* Gamika Girl / Gamika Boy: adres /gamika-boy ise koyu tema; ürün sayfalarında son seçilen taraf hatırlanır.
    Hiç seçim yapmamış (ilk kez ürün sayfasından gelen) ziyaretçide tema ürüne göre: sadece Girl ürünleri pembe, diğerleri koyu (data-gm) */
 (function(){var p=location.pathname,m=null;if(/^\/gamika-boy\/?$/.test(p))m='boy';else if(/^\/gamika-girl\/?$/.test(p))m='girl';else{try{m=localStorage.getItem('gmode')}catch(e){}if(!m)m=document.documentElement.getAttribute('data-gm');}m=m==='boy'?'boy':'girl';try{localStorage.setItem('gmode',m)}catch(e){}window.GMODE=m;if(m==='boy')document.documentElement.classList.add('boy-mode');})();</script>
@@ -520,6 +520,12 @@
 </footer>
 
 <!-- SEPET -->
+<style>
+  #cart-drawer > div:nth-child(2){top:50%!important;left:50%;right:auto!important;bottom:auto!important;transform:translate(-50%,-50%);width:min(760px,94vw)!important;max-width:none!important;max-height:88vh;border-radius:24px;overflow:hidden}
+  #cart-drawer #cp-box{display:none}
+  .cart-btns{display:flex;gap:10px;justify-content:space-between;flex-wrap:wrap}
+  .cart-btns button{flex:1 1 200px}
+</style>
 <div id="cart-drawer" class="fixed inset-0 z-50 hidden">
   <div class="absolute inset-0 bg-ink/60 backdrop-blur-sm" onclick="toggleCart()"></div>
   <div class="absolute inset-y-0 right-0 w-full max-w-md bg-cream shadow-2xl flex flex-col">
@@ -537,7 +543,10 @@
       <div id="cp-row" class="hidden flex justify-between text-sm text-berry font-semibold"><span id="cp-label">İndirim</span><span id="cp-amount"></span></div>
       <div id="cp-total-row" class="hidden flex justify-between"><span>Toplam</span><span id="cp-total" class="font-serif text-xl font-bold"></span></div>
       <p id="ship-note" class="text-[11px] text-berry"></p>
-      <button onclick="checkout()" class="w-full py-4 bg-ink text-cream rounded-2xl font-semibold text-xs tracking-wider hover:bg-berry transition">ÖDEMEYE GEÇ <i class="fa-solid fa-arrow-right ml-2"></i></button>
+      <div class="cart-btns">
+        <button onclick="toggleCart()" class="py-4 px-5 glass rounded-2xl font-semibold text-xs tracking-wider"><i class="fa-solid fa-arrow-left mr-2"></i>ALIŞVERİŞE DEVAM ET</button>
+        <button onclick="checkout()" class="py-4 px-5 bg-ink text-cream rounded-2xl font-semibold text-xs tracking-wider hover:bg-berry transition">ALIŞVERİŞİ TAMAMLA <i class="fa-solid fa-arrow-right ml-2"></i></button>
+      </div>
     </div>
   </div>
 </div>
@@ -1281,6 +1290,7 @@ async function shareProduct(id){
 function routeFromPath(){
   if(new URLSearchParams(location.search).get('odeme') === 'tamam'){ showOrderDone(); return; }
   if(window.ON_CHECKOUT){ showCheckoutPage(); return; }
+  if(window.ON_SEPET){ showSepetPage(); return; }
   const path = location.pathname.replace(/\/+$/, '');
   const m = /^\/urun\/(\d+)/.exec(path), k = /^\/kategori\/([a-z0-9-]+)/.exec(path);
   if(m){ if(productsReady) showProduct(Number(m[1])); }
@@ -1389,6 +1399,7 @@ function cartImg(it){
 function renderCart(){
   try{ localStorage.setItem(CART_KEY, JSON.stringify(cart)); }catch(_){}
   if(window.ON_CHECKOUT && typeof coRenderSummary === 'function') setTimeout(coRenderSummary, 0);
+  if(window.ON_SEPET && typeof sepetRender === 'function') setTimeout(sepetRender, 0);
   const count = cart.reduce((s,i)=>s+i.qty,0);
   const sub = cart.reduce((s,i)=>s+i.price*i.qty,0);
   renderCoupon(sub);
@@ -1414,6 +1425,11 @@ function checkout(){
     info('Çok yakında!','Online sipariş sistemimiz çok yakında açılıyor. Sorularınız için WhatsApp: 0544 284 4781 veya gamikatr@hotmail.com adresinden bize ulaşabilirsiniz.');
     return;
   }
+  location.href = '/sepet';
+}
+/* Sepet sayfasından ödemeye: üye girişi / üye olmadan devam adımı ödeme sayfasında */
+function goPay(){
+  if(!cart.length){ toast('Sepetin boş.'); return; }
   if(window.gmkTrack) gmkTrack('begin_checkout', { value:cart.reduce((s,i)=>s+i.price*i.qty,0), items:cart });
   location.href = '/odeme';
 }
@@ -1435,7 +1451,7 @@ function openCheckoutForm(){
   fillSavedAddresses();
   coRenderLogin();
 }
-function guestCheckout(){ closeModal('account-modal'); afterAuth = null; openCheckoutForm(); }
+function guestCheckout(){ try{ sessionStorage.setItem('gamika_guest', '1'); }catch(_){} afterAuth = null; if(window.ON_CHECKOUT){ coLeaveLogin(); coStep(1); } else { closeModal('account-modal'); openCheckoutForm(); } }
 let coToken = '';
 async function renderCheckoutCaptcha(){
   coToken = '';
@@ -1515,12 +1531,27 @@ function coSummaryHTML(){
 function coRenderSummary(){ const b = $('co-sum'); if(b) b.innerHTML = coSummaryHTML(); }
 function coRenderLogin(){
   const b = $('co-login'); if(!b) return;
-  b.innerHTML = user ? '' : `<div class="glass rounded-2xl px-4 py-3 text-xs flex items-center justify-between gap-3 mb-3"><span>Üye misin? Giriş yaparsan bilgilerin otomatik dolar.</span>
+  b.innerHTML = ''; return; b.innerHTML = user ? '' : `<div class="glass rounded-2xl px-4 py-3 text-xs flex items-center justify-between gap-3 mb-3"><span>Üye misin? Giriş yaparsan bilgilerin otomatik dolar.</span>
     <button type="button" onclick="afterAuth='checkout';authMode='login';renderAccount();openModal('account-modal')" class="font-semibold text-berry whitespace-nowrap">Giriş yap</button></div>`;
+}
+function coNeedsLogin(){ let g = null; try{ g = sessionStorage.getItem('gamika_guest'); }catch(_){} return !user && g !== '1'; }
+let coLoginMoved = false;
+function coEnterLogin(){
+  const card = $('account-modal').firstElementChild, slot = $('co-s0');
+  if(!coLoginMoved && card && slot){ slot.appendChild(card); coLoginMoved = true; }
+  afterAuth = 'checkout'; authMode = 'login'; renderAccount();
+}
+function coLeaveLogin(){
+  if(!coLoginMoved) return;
+  const card = $('co-s0').firstElementChild; if(card) $('account-modal').appendChild(card);
+  coLoginMoved = false;
 }
 function coStep(n, url){
   if(url) coPayUrl = url;
   if(n === 2 && !coPayUrl) n = 1;
+  if(n >= 1 && coNeedsLogin()) n = 0;
+  if(n === 0) coEnterLogin(); else coLeaveLogin();
+  $('co-s0').classList.toggle('hidden', n !== 0);
   $('co-s1').classList.toggle('hidden', n !== 1);
   $('co-s2').classList.toggle('hidden', n !== 2);
   document.querySelectorAll('.co-st').forEach((el, i) => { el.classList.toggle('on', i + 1 <= n + 1); });
@@ -1535,6 +1566,88 @@ function coStep(n, url){
   window.scrollTo(0, 0);
 }
 function coBack(){ if(location.hash === '#kart') history.back(); else coStep(1); }
+window.ON_SEPET = /^\/sepet\/?$/.test(location.pathname);
+let sepetBuilt = false;
+function sepetItemsHTML(){
+  if(!cart.length) return `<div style="text-align:center;padding:40px 0"><i class="fa-solid fa-bag-shopping text-berry" style="font-size:36px"></i>
+    <p class="font-serif" style="font-size:22px;font-weight:700;margin:12px 0 4px">Sepetin boş</p><p class="text-xs text-mauve">Beğendiğin mousepadleri sepete ekle.</p></div>`;
+  return cart.map((it, i) => `<div class="sp-it">
+    <div class="sp-im imgbg">${cartImg(it) ? `<img src="${esc(cartImg(it))}" alt="">` : `<i class="fa-solid ${esc(it.icon || 'fa-gift')} text-berry"></i>`}</div>
+    <div class="sp-nm"><p class="text-sm font-semibold">${esc(it.name)}</p>
+      <button onclick="qty(${i},-999)" class="sp-del"><i class="fa-regular fa-trash-can"></i> Sepetten sil</button></div>
+    <div class="sp-q"><button onclick="qty(${i},-1)" aria-label="Azalt">−</button><span>${it.qty}<small>Adet</small></span><button onclick="qty(${i},1)" aria-label="Arttır">+</button></div>
+    <div class="sp-pr"><b>${TL(it.price * it.qty)}</b>${it.qty > 1 ? `<small>${TL(it.price)} / adet</small>` : ''}</div>
+  </div>`).join('');
+}
+function sepetSumHTML(){
+  const sub = cart.reduce((s,i)=>s+i.price*i.qty,0), disc = coupon ? discountOf(sub) : 0;
+  return `<p class="font-serif" style="font-size:20px;font-weight:700;margin-bottom:10px">Sepet Özeti</p>
+    <div class="co-row"><span>Ara Toplam</span><span>${TL(sub)}</span></div>
+    ${disc > 0 ? `<div class="co-row text-berry"><span>İndirim (${esc(coupon.code)})</span><span>−${TL(disc)}</span></div>` : ''}
+    <div class="co-row"><span>Kargo</span><span class="text-emerald-600 font-semibold">Ücretsiz</span></div>
+    <div class="co-row font-bold" style="font-size:18px;border-top:1px solid rgba(127,127,127,.2);padding-top:10px;margin-top:6px"><span>Toplam <small class="font-normal text-mauve" style="font-size:11px">(KDV dahil)</small></span><span>${TL(sub - disc)}</span></div>
+    <button onclick="goPay()" ${cart.length ? '' : 'disabled'} class="w-full mt-4 py-4 bg-ink text-cream rounded-2xl font-semibold text-sm tracking-wider hover:bg-berry transition disabled:opacity-50">ALIŞVERİŞİ TAMAMLA</button>
+    <p class="text-[11px] text-mauve text-center mt-3"><i class="fa-solid fa-lock"></i> SSL ile korunan güvenli ödeme · PayTR</p>`;
+}
+function sepetRender(){ const a = $('sp-items'), b = $('sp-sum'), t = $('sp-mtot'); if(a) a.innerHTML = sepetItemsHTML(); if(b) b.innerHTML = sepetSumHTML();
+  if(t){ const sub = cart.reduce((x,i)=>x+i.price*i.qty,0); t.innerText = TL(sub - (coupon ? discountOf(sub) : 0)); t.closest('.sp-mbar').style.visibility = cart.length ? '' : 'hidden'; } }
+function showSepetPage(){
+  const v = $('product-view'), box = $('pv-body');
+  document.title = 'Sepetim | Gamika';
+  let rb = document.querySelector('meta[name="robots"]'); if(!rb){ rb = document.createElement('meta'); rb.name = 'robots'; document.head.appendChild(rb); } rb.content = 'noindex';
+  if(!sepetBuilt){
+    sepetBuilt = true;
+    box.innerHTML = `
+    <style>
+      .sp-wrap{max-width:1180px;margin:0 auto}
+      .sp-grid{display:grid;gap:20px;grid-template-columns:1fr}
+      @media(min-width:900px){.sp-grid{grid-template-columns:minmax(0,1fr) 360px;align-items:start}.sp-side{position:sticky;top:20px}}
+      .sp-card{border-radius:24px;padding:22px}
+      .sp-ship{display:flex;align-items:center;gap:12px;border-radius:20px;padding:14px 18px;font-size:14px;font-weight:600}
+      .sp-ship i{font-size:26px;color:#B455D6}
+      .sp-it{display:grid;grid-template-columns:92px minmax(0,1fr) auto auto;gap:16px;align-items:center;padding:16px 0;border-bottom:1px solid rgba(127,127,127,.15)}
+      .sp-it:last-child{border-bottom:0}
+      .sp-im{width:92px;height:92px;border-radius:16px;overflow:hidden;display:flex;align-items:center;justify-content:center;font-size:28px}
+      .sp-im img{width:100%;height:100%;object-fit:cover}
+      .sp-del{margin-top:8px;font-size:12px;opacity:.65;border:1px solid rgba(127,127,127,.25);border-radius:999px;padding:4px 12px}
+      .sp-del:hover{opacity:1}
+      .sp-q{display:flex;align-items:center;border:1px solid rgba(127,127,127,.25);border-radius:12px;overflow:hidden}
+      .sp-q button{width:38px;height:44px;font-size:18px;font-weight:700}
+      .sp-q span{min-width:54px;text-align:center;font-weight:600;font-size:14px;line-height:1.1;display:flex;flex-direction:column}
+      .sp-q small{font-size:10px;opacity:.6;font-weight:400}
+      .sp-pr{text-align:right;min-width:90px;display:flex;flex-direction:column}
+      .sp-pr small{font-size:11px;opacity:.6}
+      @media(max-width:640px){.sp-it{grid-template-columns:72px minmax(0,1fr);gap:10px}.sp-im{width:72px;height:72px}.sp-q{grid-column:2;justify-self:start}.sp-pr{grid-column:2;text-align:left;margin-top:-4px}}
+      .co-row{display:flex;justify-content:space-between;font-size:14px;padding:3px 0}
+      #sp-cp #cp-box{display:block!important}
+      .sp-mbar{display:none}
+      @media(max-width:899px){a[aria-label="WhatsApp ile destek"]{display:none!important}.sp-mbar{display:flex;position:fixed;left:10px;right:10px;bottom:70px;z-index:30;align-items:center;justify-content:space-between;gap:10px;padding:10px 10px 10px 16px;border-radius:18px;box-shadow:0 8px 24px rgba(0,0,0,.18)}.sp-wrap{padding-bottom:90px}}
+    </style>
+    <div class="sp-wrap">
+      <p class="text-xs text-mauve"><a href="/gamika-${window.GMODE || 'girl'}" class="hover:text-berry">Ana Sayfa</a> › Sepetim</p>
+      <h1 class="font-serif" style="font-size:30px;font-weight:700;margin:6px 0 16px">Sepetim</h1>
+      <div class="sp-grid">
+        <div style="display:flex;flex-direction:column;gap:16px">
+          <div class="sp-ship glass"><i class="fa-solid fa-truck-fast"></i><span>Tüm siparişlerde <b>kargo ücretsiz!</b> Siparişin en geç 2 iş günü içinde kargoda.</span></div>
+          <div class="glass sp-card">
+            <div class="flex items-center justify-between"><p class="font-serif" style="font-size:20px;font-weight:700">Sepet Detayı</p>
+              <button onclick="if(cart.length && confirm('Sepetindeki tüm ürünler silinsin mi?')){ cart = []; renderCart(); }" class="text-xs font-semibold hover:text-berry"><i class="fa-regular fa-trash-can"></i> Sepeti Boşalt</button></div>
+            <div id="sp-items"></div>
+            <div style="margin-top:14px"><a href="/gamika-${window.GMODE || 'girl'}" class="inline-block py-3 px-5 glass rounded-2xl font-semibold text-xs tracking-wider"><i class="fa-solid fa-arrow-left mr-2"></i>ALIŞVERİŞE DEVAM ET</a></div>
+          </div>
+          <div class="glass sp-card"><p class="font-serif" style="font-size:18px;font-weight:700;margin-bottom:8px">İndirim Kodu</p><div id="sp-cp"></div></div>
+        </div>
+        <aside class="sp-side"><div id="sp-sum" class="glass sp-card"></div></aside>
+      </div>
+      <div class="sp-mbar glass"><div><p class="text-[11px] text-mauve" style="line-height:1">Toplam</p><p id="sp-mtot" class="font-bold" style="font-size:18px"></p></div>
+        <button onclick="goPay()" class="py-3 px-5 bg-ink text-cream rounded-2xl font-semibold text-xs tracking-wider">ALIŞVERİŞİ TAMAMLA</button>
+      </div>
+    </div>`;
+    $('sp-cp').appendChild($('cp-box'));
+  }
+  sepetRender();
+  pageShow(v);
+}
 function showCheckoutPage(){
   const v = $('product-view'), box = $('pv-body');
   document.title = 'Ödeme | Gamika';
@@ -1569,6 +1682,8 @@ function showCheckoutPage(){
       #co-form-slot #checkout-modal > div{max-width:none!important;box-shadow:none!important}
       @media(max-width:640px){#co-form-slot #checkout-modal > div{padding:20px!important}}
       #co-form-slot #checkout-modal > div > button[aria-label="Kapat"]{display:none}
+      #co-s0 > div{max-width:none!important;box-shadow:none!important}
+      #co-s0 > div > button[aria-label="Kapat"]{display:none}
     </style>
     <div class="co-wrap">
       <p class="text-xs text-mauve"><a href="/gamika-${window.GMODE || 'girl'}" class="hover:text-berry">Ana Sayfa</a> › Ödeme</p>
@@ -1576,6 +1691,7 @@ function showCheckoutPage(){
       <div class="co-steps"><span class="co-st on"><i>✓</i>Sepet</span><span class="co-line"></span><span class="co-st on"><i>2</i>Teslimat</span><span class="co-line"></span><span class="co-st"><i>3</i>Ödeme</span></div>
       <div class="co-grid">
         <div>
+          <div id="co-s0" class="hidden"></div>
           <div id="co-s1"><div id="co-login"></div><div id="co-form-slot"></div></div>
           <div id="co-s2" class="hidden">
             <div class="bg-white rounded-3xl p-3 sm:p-5 shadow-sm">
@@ -1661,7 +1777,7 @@ async function initAuth(){
       info('Bağlantı geçersiz', 'Bu bağlantının süresi dolmuş ya da daha önce kullanılmış. Hesabın zaten onaylandıysa giriş yapabilirsin.', 'fa-solid fa-triangle-exclamation');
       try{ history.replaceState(null,'',location.pathname); }catch(_){}
     }
-    sb.auth.onAuthStateChange((_ev, session) => { user = session ? session.user : null; setTimeout(() => { if(_ev === 'PASSWORD_RECOVERY'){ accountView = 'recovery'; afterAuth = null; openModal('account-modal'); } renderAccount(); loadFavorites(); }, 0); });
+    sb.auth.onAuthStateChange((_ev, session) => { user = session ? session.user : null; setTimeout(() => { if(_ev === 'PASSWORD_RECOVERY'){ accountView = 'recovery'; afterAuth = null; openModal('account-modal'); } renderAccount(); loadFavorites(); if(window.ON_CHECKOUT && coBuilt && typeof coStep === 'function' && (user ? coLoginMoved : !coLoginMoved)){ coStep(1); if(user) openCheckoutForm(); } }, 0); });
     renderAccount();
     loadFavorites();
   }catch(err){ console.warn('Oturum okunamadı:', err); }
@@ -2156,7 +2272,7 @@ async function authSubmit(e){
     closeModal('account-modal');
     toast(reg ? 'Üyeliğin oluşturuldu!' : 'Giriş yapıldı.');
     renderAccount();
-    if(afterAuth === 'checkout'){ afterAuth = null; openCheckoutForm(); }
+    if(afterAuth === 'checkout'){ afterAuth = null; if(window.ON_CHECKOUT){ coLeaveLogin(); coStep(1); } openCheckoutForm(); }
   }catch(ex){
     authMsg('Bağlantı hatası, tekrar dene.', false);
   }finally{
