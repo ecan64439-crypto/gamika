@@ -1,6 +1,7 @@
 User-agent: *
 Allow: /
 Disallow: /yonetim/
+Disallow: /odeme
 Disallow: /odeme-basarili.html
 Disallow: /odeme-basarisiz.html
 

@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="tr" class="scroll-smooth">
 <head>
-<script>if(/^\/(urun\/|urunler|kategori\/|seri\/)/.test(location.pathname)||/[?&]odeme=tamam/.test(location.search))document.documentElement.classList.add('page-mode');
+<script>if(/^\/(urun\/|urunler|kategori\/|seri\/)/.test(location.pathname)||/^\/odeme\/?$/.test(location.pathname)||/[?&]odeme=tamam/.test(location.search))document.documentElement.classList.add('page-mode');
 /* Gamika Girl / Gamika Boy: adres /gamika-boy ise koyu tema; ürün sayfalarında son seçilen taraf hatırlanır.
    Hiç seçim yapmamış (ilk kez ürün sayfasından gelen) ziyaretçide tema ürüne göre: sadece Girl ürünleri pembe, diğerleri koyu (data-gm) */
 (function(){var p=location.pathname,m=null;if(/^\/gamika-boy\/?$/.test(p))m='boy';else if(/^\/gamika-girl\/?$/.test(p))m='girl';else{try{m=localStorage.getItem('gmode')}catch(e){}if(!m)m=document.documentElement.getAttribute('data-gm');}m=m==='boy'?'boy':'girl';try{localStorage.setItem('gmode',m)}catch(e){}window.GMODE=m;if(m==='boy')document.documentElement.classList.add('boy-mode');})();</script>
@@ -580,18 +580,6 @@
       <p id="co-error" class="hidden text-xs text-red-600"></p>
       <button id="co-btn" class="w-full py-4 bg-ink text-cream rounded-2xl font-semibold text-xs tracking-wider hover:bg-berry transition disabled:opacity-60">ÖDEMEYE GEÇ</button>
     </form>
-  </div>
-</div>
-
-<!-- ÖDEME (PayTR) -->
-<div id="pay-modal" class="fixed inset-0 z-50 hidden bg-ink/70 backdrop-blur-md items-start sm:items-center justify-center px-2 sm:px-4 py-4 overflow-y-auto">
-  <div class="bg-white w-full max-w-xl rounded-3xl p-3 sm:p-5 shadow-2xl relative">
-    <div class="flex items-center justify-between mb-2 px-2">
-      <p class="text-sm font-semibold"><i class="fa-solid fa-lock text-berry"></i> Güvenli Ödeme <span id="pay-sum" class="font-normal text-mauve"></span></p>
-      <button onclick="closePay()" class="text-xl hover:text-berry" aria-label="Kapat"><i class="fa-solid fa-xmark"></i></button>
-    </div>
-    <iframe id="pay-frame" title="PayTR güvenli ödeme" src="about:blank" allow="payment" frameborder="0" scrolling="no" style="width:100%;min-height:600px;border:0"></iframe>
-    <p class="text-[11px] text-mauve text-center mt-1">Kart bilgilerin Gamika'ya gelmez; ödeme PayTR altyapısıyla alınır.</p>
   </div>
 </div>
 
@@ -1292,6 +1280,7 @@ async function shareProduct(id){
 }
 function routeFromPath(){
   if(new URLSearchParams(location.search).get('odeme') === 'tamam'){ showOrderDone(); return; }
+  if(window.ON_CHECKOUT){ showCheckoutPage(); return; }
   const path = location.pathname.replace(/\/+$/, '');
   const m = /^\/urun\/(\d+)/.exec(path), k = /^\/kategori\/([a-z0-9-]+)/.exec(path);
   if(m){ if(productsReady) showProduct(Number(m[1])); }
@@ -1399,6 +1388,7 @@ function cartImg(it){
 }
 function renderCart(){
   try{ localStorage.setItem(CART_KEY, JSON.stringify(cart)); }catch(_){}
+  if(window.ON_CHECKOUT && typeof coRenderSummary === 'function') setTimeout(coRenderSummary, 0);
   const count = cart.reduce((s,i)=>s+i.qty,0);
   const sub = cart.reduce((s,i)=>s+i.price*i.qty,0);
   renderCoupon(sub);
@@ -1424,12 +1414,12 @@ function checkout(){
     info('Çok yakında!','Online sipariş sistemimiz çok yakında açılıyor. Sorularınız için WhatsApp: 0544 284 4781 veya gamikatr@hotmail.com adresinden bize ulaşabilirsiniz.');
     return;
   }
-  if(user) openCheckoutForm();
-  else { afterAuth = 'checkout'; authMode = 'login'; renderAccount(); openModal('account-modal'); }
+  if(window.gmkTrack) gmkTrack('begin_checkout', { value:cart.reduce((s,i)=>s+i.price*i.qty,0), items:cart });
+  location.href = '/odeme';
 }
 function openCheckoutForm(){
+  if(!window.ON_CHECKOUT){ location.href = '/odeme'; return; }
   const sub = cart.reduce((s,i)=>s+i.price*i.qty,0);
-  if(window.gmkTrack) gmkTrack('begin_checkout', { value:sub, items:cart });
   $('co-total').innerText = coupon ? ('Toplam: ' + TL(sub - discountOf(sub)) + ' (' + coupon.code + ' ile %' + coupon.pct + ' indirim) • Kargo ücretsiz') : ('Toplam: ' + TL(sub) + ' • Kargo ücretsiz');
   $('co-error').classList.add('hidden');
   if(user){
@@ -1442,8 +1432,8 @@ function openCheckoutForm(){
   $('co-city').innerHTML = cityPicker();
   initCityPicker($('co-city'), '');
   renderCheckoutCaptcha();
-  openModal('checkout-modal');
   fillSavedAddresses();
+  coRenderLogin();
 }
 function guestCheckout(){ closeModal('account-modal'); afterAuth = null; openCheckoutForm(); }
 let coToken = '';
@@ -1499,8 +1489,7 @@ async function submitOrder(e){
     const pd = await pr.json().catch(() => null);
     if(!pr.ok || !pd || !pd.iframe_url) throw new Error((pd && pd.error) || 'Ödeme ekranı açılamadı');
     try{ sessionStorage.setItem('gamika_pending', JSON.stringify({ order_no:data.order_no, total:Number(data.total), discount:Number(data.discount || 0), coupon: coupon ? coupon.code : null, name:d.get('ad'), city:cityValue(d), address:d.get('adres'), items:cart.map(i=>({...i, img:cartImg(i)})) })); }catch(_){}
-    closeModal('checkout-modal');
-    openPay(pd.iframe_url, Number(data.total));
+    coStep(2, pd.iframe_url);
   }catch(ex){
     err.innerText = ex.name === 'AbortError' ? 'Bağlantı zaman aşımına uğradı, tekrar dene.' : 'Sipariş gönderilemedi: ' + ex.message;
     err.classList.remove('hidden');
@@ -1509,17 +1498,106 @@ async function submitOrder(e){
     renderCheckoutCaptcha();
   }
 }
-function openPay(url, total){
-  $('pay-sum').innerText = '• ' + TL(total);
-  $('pay-frame').src = url;
-  openModal('pay-modal');
-  const fit = () => { if(window.iFrameResize) iFrameResize({ checkOrigin:false }, '#pay-frame'); };
-  if(window.iFrameResize) fit();
-  else { const sc = document.createElement('script'); sc.src = 'https://www.paytr.com/js/iframeResizer.min.js'; sc.onload = fit; document.head.appendChild(sc); }
+/* ====== ÖDEME SAYFASI: gamikatr.com/odeme (1. Teslimat → 2. Kart ile ödeme) ====== */
+window.ON_CHECKOUT = /^\/odeme\/?$/.test(location.pathname);
+let coBuilt = false, coPayUrl = '';
+function coSummaryHTML(){
+  const sub = cart.reduce((s,i)=>s+i.price*i.qty,0), disc = coupon ? discountOf(sub) : 0;
+  return `<p class="font-semibold text-sm mb-2">Sipariş özeti <span class="text-mauve font-normal">(${cart.reduce((s,i)=>s+i.qty,0)} ürün)</span></p>
+    ${cart.map(it => `<div class="co-it"><div class="co-im imgbg">${cartImg(it) ? `<img src="${esc(cartImg(it))}" alt="">` : `<i class="fa-solid ${esc(it.icon || 'fa-gift')} text-berry"></i>`}<b>${it.qty}</b></div>
+      <p class="flex-1 min-w-0 text-sm">${esc(it.name)}</p><p class="text-sm font-semibold">${TL(it.price * it.qty)}</p></div>`).join('')}
+    <div class="co-row" style="margin-top:10px"><span>Ara toplam</span><span>${TL(sub)}</span></div>
+    ${disc > 0 ? `<div class="co-row text-berry"><span>İndirim (${esc(coupon.code)})</span><span>−${TL(disc)}</span></div>` : ''}
+    <div class="co-row"><span>Kargo</span><span class="text-emerald-600 font-semibold">Ücretsiz</span></div>
+    <div class="co-row font-bold" style="font-size:18px;border-top:1px solid rgba(127,127,127,.2);padding-top:10px;margin-top:6px"><span>Toplam</span><span>${TL(sub - disc)}</span></div>
+    <div class="co-trust"><span><i class="fa-solid fa-lock"></i> PayTR güvenli ödeme</span><span><i class="fa-solid fa-truck-fast"></i> 2 iş gününde kargoda</span><span><i class="fa-solid fa-rotate-left"></i> 14 gün iade hakkı</span></div>`;
 }
-function closePay(){
-  if(!confirm('Ödemeyi yarıda bırakmak istiyor musun? Sepetin duruyor, istediğin zaman tekrar deneyebilirsin.')) return;
-  $('pay-frame').src = 'about:blank'; closeModal('pay-modal');
+function coRenderSummary(){ const b = $('co-sum'); if(b) b.innerHTML = coSummaryHTML(); }
+function coRenderLogin(){
+  const b = $('co-login'); if(!b) return;
+  b.innerHTML = user ? '' : `<div class="glass rounded-2xl px-4 py-3 text-xs flex items-center justify-between gap-3 mb-3"><span>Üye misin? Giriş yaparsan bilgilerin otomatik dolar.</span>
+    <button type="button" onclick="afterAuth='checkout';authMode='login';renderAccount();openModal('account-modal')" class="font-semibold text-berry whitespace-nowrap">Giriş yap</button></div>`;
+}
+function coStep(n, url){
+  if(url) coPayUrl = url;
+  if(n === 2 && !coPayUrl) n = 1;
+  $('co-s1').classList.toggle('hidden', n !== 1);
+  $('co-s2').classList.toggle('hidden', n !== 2);
+  document.querySelectorAll('.co-st').forEach((el, i) => { el.classList.toggle('on', i + 1 <= n + 1); });
+  if(n === 2){
+    const f = $('pay-frame');
+    if(f.getAttribute('src') !== coPayUrl) f.src = coPayUrl;
+    const fit = () => { if(window.iFrameResize) iFrameResize({ checkOrigin:false }, '#pay-frame'); };
+    if(window.iFrameResize) fit();
+    else { const sc = document.createElement('script'); sc.src = 'https://www.paytr.com/js/iframeResizer.min.js'; sc.onload = fit; document.head.appendChild(sc); }
+    if(url) try{ history.pushState({ coStep:2 }, '', '/odeme#kart'); }catch(_){}
+  }
+  window.scrollTo(0, 0);
+}
+function coBack(){ if(location.hash === '#kart') history.back(); else coStep(1); }
+function showCheckoutPage(){
+  const v = $('product-view'), box = $('pv-body');
+  document.title = 'Ödeme | Gamika';
+  let rb = document.querySelector('meta[name="robots"]'); if(!rb){ rb = document.createElement('meta'); rb.name = 'robots'; document.head.appendChild(rb); } rb.content = 'noindex';
+  if(!coBuilt){
+    coBuilt = true;
+    if(!cart.length){
+      box.innerHTML = `<div style="text-align:center;padding:60px 0"><i class="fa-solid fa-bag-shopping text-berry" style="font-size:40px"></i>
+        <h1 class="font-serif" style="font-size:26px;font-weight:700;margin:16px 0 8px">Sepetin boş</h1>
+        <a href="/gamika-${window.GMODE || 'girl'}" class="inline-block mt-3 px-6 py-3 rounded-2xl bg-ink text-cream text-xs font-semibold tracking-wider">ALIŞVERİŞE BAŞLA</a></div>`;
+      pageShow(v); return;
+    }
+    box.innerHTML = `
+    <style>
+      .co-wrap{max-width:1040px;margin:0 auto}
+      .co-grid{display:grid;gap:20px;grid-template-columns:1fr}
+      @media(min-width:860px){.co-grid{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);align-items:start}.co-side{position:sticky;top:20px}}
+      .co-steps{display:flex;gap:6px;align-items:center;font-size:12px;margin:6px 0 18px;flex-wrap:wrap}
+      .co-st{display:flex;align-items:center;gap:6px;opacity:.45;font-weight:600}
+      .co-st i{width:24px;height:24px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-style:normal;font-size:11px;background:rgba(127,127,127,.18)}
+      .co-st.on{opacity:1}.co-st.on i{background:linear-gradient(135deg,#E8559C,#B455D6);color:#fff}
+      .co-line{width:24px;height:2px;background:currentColor;opacity:.15}
+      .co-card{border-radius:24px;padding:22px}
+      .co-it{display:flex;gap:12px;align-items:center;padding:8px 0}
+      .co-im{width:54px;height:54px;border-radius:12px;position:relative;flex-shrink:0;display:flex;align-items:center;justify-content:center}
+      .co-im img{width:100%;height:100%;object-fit:cover;border-radius:12px}
+      .co-im b{position:absolute;top:-6px;right:-6px;min-width:20px;height:20px;border-radius:10px;background:#2A1B2E;color:#fff;font-size:11px;display:flex;align-items:center;justify-content:center;padding:0 5px}
+      .co-row{display:flex;justify-content:space-between;font-size:14px;padding:3px 0}
+      .co-trust{display:flex;flex-direction:column;gap:6px;margin-top:14px;font-size:12px;opacity:.75}
+      .co-trust i{width:18px;color:#B455D6}
+      #co-form-slot #checkout-modal{position:static!important;display:block!important;background:none!important;backdrop-filter:none!important;padding:0!important;overflow:visible!important}
+      #co-form-slot #checkout-modal > div{max-width:none!important;box-shadow:none!important}
+      @media(max-width:640px){#co-form-slot #checkout-modal > div{padding:20px!important}}
+      #co-form-slot #checkout-modal > div > button[aria-label="Kapat"]{display:none}
+    </style>
+    <div class="co-wrap">
+      <p class="text-xs text-mauve"><a href="/gamika-${window.GMODE || 'girl'}" class="hover:text-berry">Ana Sayfa</a> › Ödeme</p>
+      <h1 class="font-serif" style="font-size:30px;font-weight:700;margin:6px 0 0">Güvenli Ödeme</h1>
+      <div class="co-steps"><span class="co-st on"><i>✓</i>Sepet</span><span class="co-line"></span><span class="co-st on"><i>2</i>Teslimat</span><span class="co-line"></span><span class="co-st"><i>3</i>Ödeme</span></div>
+      <div class="co-grid">
+        <div>
+          <div id="co-s1"><div id="co-login"></div><div id="co-form-slot"></div></div>
+          <div id="co-s2" class="hidden">
+            <div class="bg-white rounded-3xl p-3 sm:p-5 shadow-sm">
+              <div class="flex items-center justify-between mb-2 px-1">
+                <p class="text-sm font-semibold" style="color:#2A1B2E"><i class="fa-solid fa-lock text-berry"></i> Kart bilgilerin</p>
+                <button type="button" onclick="coBack()" class="text-xs font-semibold text-berry"><i class="fa-solid fa-arrow-left"></i> Teslimat bilgilerini düzenle</button>
+              </div>
+              <iframe id="pay-frame" title="PayTR güvenli ödeme" src="about:blank" allow="payment" frameborder="0" scrolling="no" style="width:100%;min-height:600px;border:0"></iframe>
+              <p class="text-[11px] text-center mt-1" style="color:#6b5b70">Kart bilgilerin Gamika'ya gelmez; ödeme PayTR altyapısıyla alınır.</p>
+            </div>
+          </div>
+        </div>
+        <aside class="co-side"><div id="co-sum" class="glass co-card"></div></aside>
+      </div>
+    </div>`;
+    const m = $('checkout-modal'); m.classList.remove('hidden','fixed','inset-0','z-50','flex'); $('co-form-slot').appendChild(m);
+    const ttl = m.querySelector('h3'); if(ttl) ttl.innerText = 'Teslimat Bilgileri';
+    coRenderSummary();
+    openCheckoutForm();
+  }
+  coStep(location.hash === '#kart' && coPayUrl ? 2 : 1);
+  pageShow(v);
 }
 renderCart();
 
@@ -2151,7 +2229,7 @@ $('account-btn').onclick = () => { afterAuth = null; accountView = 'menu'; rende
 $('mobile-account').onclick = () => { $('mobile-menu').classList.add('hidden'); afterAuth = null; accountView = 'menu'; renderAccount(); openModal('account-modal'); };
 $('menu-btn').onclick = () => $('mobile-menu').classList.toggle('hidden');
 document.querySelectorAll('#mobile-menu a').forEach(a => a.addEventListener('click', () => $('mobile-menu').classList.add('hidden')));
-document.addEventListener('keydown', e => { if(e.key==='Escape'){ ['search-modal','account-modal','info-modal','checkout-modal'].forEach(closeModal); $('cart-drawer').classList.add('hidden'); } });
+document.addEventListener('keydown', e => { if(e.key==='Escape'){ ['search-modal','account-modal','info-modal'].concat(window.ON_CHECKOUT ? [] : ['checkout-modal']).forEach(closeModal); $('cart-drawer').classList.add('hidden'); } });
 initAuth();
 </script>
 <!-- ÇEREZ ONAYI + ÖLÇÜM (Google Analytics 4, Meta Pixel)
