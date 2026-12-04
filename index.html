@@ -1415,8 +1415,8 @@ function renderCart(){
         <button onclick="qty(${i},-999)" class="text-mauve hover:text-berry p-2" aria-label="Sepetten çıkar"><i class="fa-solid fa-trash-can text-xs"></i></button>
       </div>`).join('');
 }
-/* Sipariş formu: ödeme (PayTR) bağlanana kadar herkese kapalı. Test için adresin sonuna ?test=1 ekle. */
-const ORDERS_OPEN = (() => { try{ if(new URLSearchParams(location.search).has('test')) sessionStorage.setItem('gamika_test', '1'); return sessionStorage.getItem('gamika_test') === '1'; }catch(_){ return new URLSearchParams(location.search).has('test'); } })();
+/* Sipariş formu: PayTR ile ödeme alınır. Kapatmak için ORDERS_OPEN = false yap. */
+const ORDERS_OPEN = true; // PayTR canlı: siparişler herkese açık
 function checkout(){
   if(!cart.length){ toast('Sepetin boş.'); return; }
   toggleCart();
