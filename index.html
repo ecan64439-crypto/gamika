@@ -2355,7 +2355,7 @@ initAuth();
 </script>
 <!-- ÇEREZ ONAYI + ÖLÇÜM (Google Analytics 4, Meta Pixel)
      Kimlikleri aşağıya yaz; boş kalırsa hiçbir takip kodu yüklenmez ve bant sadece bilgi verir.
-     Takip kodları yalnızca ziyaretçi "Kabul et" derse yüklenir (KVKK). -->
+     Consent Mode v2: onay yoksa GA çerez kullanmadan isimsiz sinyal gönderir; çerezler ve Meta Pixel yalnızca "Kabul et" ile (KVKK). -->
 <div id="cookie-note" role="region" aria-label="Çerez bilgilendirmesi" style="display:none;position:fixed;left:16px;bottom:16px;z-index:45;max-width:380px;width:calc(100% - 104px);background:#2A1B2E;color:#FFF9FB;border-radius:16px;padding:14px 16px;box-shadow:0 10px 25px rgba(0,0,0,.2);font-size:13px;line-height:1.5">
   <p id="cookie-txt" style="margin:0 0 10px"></p>
   <div style="display:flex;gap:8px;flex-wrap:wrap">
@@ -2372,28 +2372,40 @@ initAuth();
   var FB = { view_item:'ViewContent', add_to_cart:'AddToCart', begin_checkout:'InitiateCheckout', purchase:'Purchase' };
   function get(){ try{ return localStorage.getItem(K); }catch(_){ return null; } }
   function set(v){ try{ localStorage.setItem(K, v); }catch(_){} }
+  // Google Consent Mode v2: GA her zaman yüklenir ama onay yoksa çerez kullanmaz,
+  // sadece isimsiz (çerezsiz) sinyal gönderir. "Kabul et" denince tam ölçüme geçer.
+  var GRANT = { analytics_storage:'granted', ad_storage:'granted', ad_user_data:'granted', ad_personalization:'granted' };
+  var DENY  = { analytics_storage:'denied',  ad_storage:'denied',  ad_user_data:'denied',  ad_personalization:'denied' };
+  if(GA_ID){
+    window.dataLayer = window.dataLayer || []; window.gtag = function(){ dataLayer.push(arguments); };
+    gtag('consent', 'default', get() === 'evet' ? GRANT : DENY);
+    gtag('js', new Date()); gtag('config', GA_ID);
+    var g = document.createElement('script'); g.async = true; g.src = 'https://www.googletagmanager.com/gtag/js?id=' + encodeURIComponent(GA_ID); document.head.appendChild(g);
+  }
   function load(){
     if(loaded || !tracking) return; loaded = true;
-    if(GA_ID){
-      var g = document.createElement('script'); g.async = true; g.src = 'https://www.googletagmanager.com/gtag/js?id=' + encodeURIComponent(GA_ID); document.head.appendChild(g);
-      window.dataLayer = window.dataLayer || []; window.gtag = function(){ dataLayer.push(arguments); };
-      gtag('js', new Date()); gtag('config', GA_ID);
-    }
+    if(window.gtag) gtag('consent', 'update', GRANT);
     if(PIXEL_ID){
       !function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');
       fbq('init', PIXEL_ID); fbq('track', 'PageView');
     }
-    (window.gmkQueue || []).forEach(function(a){ window.gmkTrack(a[0], a[1]); }); window.gmkQueue = [];
+    (window.gmkQueue || []).forEach(function(a){ fbTrack(a[0], a[1]); }); window.gmkQueue = [];
   }
   // Satış olaylarını ölç: ürün görüntüleme, sepete ekleme, ödemeye geçme, satın alma
+  // GA olayları onaydan bağımsız gider (onay yoksa çerezsiz); Meta Pixel yalnızca onayla.
+  function fbTrack(name, d){
+    d = d || {};
+    if(window.fbq && FB[name]) fbq('track', FB[name], { currency:'TRY', value:d.value,
+      content_ids:(d.items || []).map(function(i){ return String(i.id); }), content_type:'product' });
+  }
   window.gmkTrack = function(name, d){
-    if(!tracking || get() !== 'evet') return;
-    if(!loaded){ (window.gmkQueue = window.gmkQueue || []).push([name, d]); return; }
+    if(!tracking) return;
     d = d || {};
     if(window.gtag) gtag('event', name, { currency:'TRY', value:d.value, transaction_id:d.order_no,
       items:(d.items || []).map(function(i){ return { item_id:String(i.id), item_name:i.name, price:i.price, quantity:i.qty || 1 }; }) });
-    if(window.fbq && FB[name]) fbq('track', FB[name], { currency:'TRY', value:d.value,
-      content_ids:(d.items || []).map(function(i){ return String(i.id); }), content_type:'product' });
+    if(!PIXEL_ID || get() !== 'evet') return;
+    if(!loaded){ (window.gmkQueue = window.gmkQueue || []).push([name, d]); return; }
+    fbTrack(name, d);
   };
   window.cerezTercih = function(){ show(); };
   function show(){
@@ -2405,7 +2417,7 @@ initAuth();
     el.style.display = 'block';
   }
   document.getElementById('cookie-ok').onclick = function(){ el.style.display = 'none'; set(tracking ? 'evet' : 'bilgi'); load(); };
-  document.getElementById('cookie-no').onclick = function(){ el.style.display = 'none'; set('hayir'); };
+  document.getElementById('cookie-no').onclick = function(){ el.style.display = 'none'; set('hayir'); if(window.gtag) gtag('consent', 'update', DENY); };
   var v = get();
   if(v === 'evet') load();
   else if(!v || (tracking && v === 'bilgi')) show();
