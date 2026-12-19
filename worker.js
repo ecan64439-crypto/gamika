@@ -340,7 +340,11 @@ async function handle(request, env) {
 
     // Sitenin kendisini (index.html) al
     const shell = await env.ASSETS.fetch(new Request(url.origin + '/'));
-    if (!page) return shell; // Supabase'e ulaşılamazsa sayfa yine açılır, içerik tarayıcıda yüklenir
+    if (!page) { // Supabase'e ulaşılamazsa sayfa yine açılır, içerik tarayıcıda yüklenir; ama canonical bu sayfanın kendi adresi olur (ana sayfa değil)
+      const o2 = new HTMLRewriter().on('link[rel="canonical"]', new SetAttr('href', SITE + path)).transform(shell);
+      const h2 = new Headers(o2.headers); h2.set('Cache-Control', 'no-store'); h2.delete('ETag');
+      return new Response(o2.body, { status: 200, headers: h2 });
+    }
 
     const ldHtml = (page.ld || []).map(o => `<script type="application/ld+json" data-ssr="1">${JSON.stringify(o).replace(/</g, '\\u003c')}</script>`).join('');
     const extraHead = ldHtml
@@ -348,7 +352,7 @@ async function handle(request, env) {
       + (page.price != null ? `<meta property="product:price:amount" content="${Number(page.price).toFixed(2)}"><meta property="product:price:currency" content="TRY">` : '');
 
     const out = new HTMLRewriter()
-      .on('html', { element(el) { el.setAttribute('class', ((el.getAttribute('class') || '') + ' page-mode').trim()); if (page.gm) el.setAttribute('data-gm', page.gm); } })
+      .on('html', { element(el) { el.setAttribute('class', ((el.getAttribute('class') || '') + ' page-mode').trim()); if (page.gm) el.setAttribute('data-gm', page.gm); if (page.status === 200) el.setAttribute('data-ssr', '1'); } })
       .on('title', { element(el) { el.setInnerContent(page.title); } })
       .on('meta[name="description"]', new SetAttr('content', page.desc))
       .on('link[rel="canonical"]', new SetAttr('href', page.url))

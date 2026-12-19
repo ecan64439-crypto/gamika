@@ -954,7 +954,9 @@ async function loadProducts(){
     productsReady = true; routeFromPath();
   }catch(err){
     console.warn('Ürünler yüklenemedi, yerel liste kullanılıyor:', err);
-    productsReady = true; routeFromPath();
+    productsReady = true;
+    // Sunucu sayfayı zaten hazırladıysa (ürün/kategori), eski yerel listeyle üzerine yazma: Google "ürün bulunamadı" görmesin
+    if(!document.documentElement.hasAttribute('data-ssr')) routeFromPath();
   }
 }
 
@@ -1121,17 +1123,19 @@ function closeProduct(){
 function hideProduct(){
   const v = $('product-view'); if(!v || v.classList.contains('hidden')) return;
   v.classList.add('hidden'); document.body.classList.remove('page-mode'); document.documentElement.classList.remove('page-mode');
-  applySeo(SEO_DEFAULT.title, SEO_DEFAULT.desc, 'https://gamikatr.com/', SEO_DEFAULT.img);
+  applySeo(SEO_DEFAULT.title, SEO_DEFAULT.desc, 'https://gamikatr.com' + (location.pathname.replace(/\/+$/, '') || '/'), SEO_DEFAULT.img);
   const ld = $('product-ld'); if(ld) ld.remove();
 }
 function showProduct(id){
   const v = $('product-view'), box = $('pv-body'), p = PRODUCTS.find(x => x.id === id);
+  if(!p && document.documentElement.hasAttribute('data-ssr')) return; // sunucunun hazırladığı ürün sayfası kalsın
   if(!p){
     box.innerHTML = `<div style="text-align:center;padding:60px 0"><i class="fa-solid fa-heart-crack text-berry" style="font-size:40px"></i>
       <h1 class="font-serif" style="font-size:26px;font-weight:700;margin:16px 0 8px">Ürün bulunamadı</h1>
       <p class="text-xs text-mauve" style="margin-bottom:20px">Bu ürün satıştan kalkmış olabilir.</p>
       <button onclick="closeProduct()" class="px-5 py-3 bg-ink text-cream rounded-xl text-xs font-semibold tracking-wider hover:bg-berry transition">MAĞAZAYA DÖN</button></div>`;
-    applySeo('Ürün bulunamadı | Gamika', SEO_DEFAULT.desc, 'https://gamikatr.com/', SEO_DEFAULT.img);
+    applySeo('Ürün bulunamadı | Gamika', SEO_DEFAULT.desc, 'https://gamikatr.com' + location.pathname, SEO_DEFAULT.img);
+    { let rb = document.querySelector('meta[name="robots"]'); if(!rb){ rb = document.createElement('meta'); rb.name = 'robots'; document.head.appendChild(rb); } rb.content = 'noindex'; }
   }else{
     const url = 'https://gamikatr.com' + productUrl(p), fav = favIds.has(Number(p.id)), pc = CATS.find(x => x.f === p.cat);
     box.innerHTML = `
